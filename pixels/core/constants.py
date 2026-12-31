@@ -124,7 +124,7 @@ DEFAULT_VOICE = {
     "whisper_device": "cpu",
     "wake_sensitivity": 0.72,
     "silence_threshold": 0.008,
-    "silence_duration_s": 1.2,
+    "silence_duration_s": 0.85,
     "max_record_s": 12.0,
     "tts_engine": "edge_tts",  # edge_tts | sapi | pyttsx3 | off
     "tts_voice": "en-US-AriaNeural",

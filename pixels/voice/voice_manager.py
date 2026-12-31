@@ -95,6 +95,8 @@ class VoiceManager(QObject):
             return
         self._shutdown.clear()
         self._cancel_wake.clear()
+        # Pre-load local Faster-Whisper model in background so first utterance doesn't stall
+        self.stt.preload()
         self._wake_thread = threading.Thread(target=self._wake_loop, daemon=True, name="PixelsWakeLoop")
         self._wake_thread.start()
         self.bus.mic_state_changed.emit(True, self._muted)

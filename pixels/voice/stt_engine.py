@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import os
 import threading
 from typing import Optional, Tuple
 
@@ -86,27 +87,48 @@ class STTEngine:
             return self._transcribe_sr(norm_audio, language)
         return False, "", "No STT backend installed. Install `faster-whisper` or `SpeechRecognition`."
 
+    def preload(self) -> None:
+        """Warm up the Faster-Whisper model in the background so the first command is fast."""
+        if self.active_backend() != "faster_whisper":
+            return
+
+        def _warm() -> None:
+            try:
+                self._get_whisper_model()
+            except Exception:
+                pass
+
+        threading.Thread(target=_warm, daemon=True, name="PixelsWhisperWarmup").start()
+
+    def _get_whisper_model(self):
+        with self._lock:
+            if self._whisper_model is None:
+                from faster_whisper import WhisperModel  # type: ignore[import-not-found]
+
+                compute = "int8" if self.device == "cpu" else "float16"
+                threads = max(2, min(8, os.cpu_count() or 4))
+                self._whisper_model = WhisperModel(
+                    self.whisper_model_name,
+                    device=self.device,
+                    compute_type=compute,
+                    cpu_threads=threads,
+                )
+            return self._whisper_model
+
     def _transcribe_whisper(self, audio: np.ndarray, language: str) -> Tuple[bool, str, str]:
         try:
-            with self._lock:
-                if self._whisper_model is None:
-                    from faster_whisper import WhisperModel  # type: ignore[import-not-found]
-
-                    compute = "int8" if self.device == "cpu" else "float16"
-                    self._whisper_model = WhisperModel(
-                        self.whisper_model_name,
-                        device=self.device,
-                        compute_type=compute,
-                    )
-                model = self._whisper_model
-
+            model = self._get_whisper_model()
             lang = language.split("-")[0].strip() if language else None
             # Keep vad_filter=False because Silero VAD often drops short wake words ("Hey Pixels")
+            # beam_size=1 + without_timestamps=True + condition_on_previous_text=False is ~2x faster on CPU
             segments, _info = model.transcribe(
                 audio,
                 language=lang or None,
-                beam_size=2,
+                beam_size=1,
+                best_of=1,
                 vad_filter=False,
+                without_timestamps=True,
+                condition_on_previous_text=False,
                 no_speech_threshold=0.7,
             )
             text = " ".join(seg.text.strip() for seg in segments).strip()
