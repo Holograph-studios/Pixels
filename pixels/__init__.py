@@ -3,4 +3,4 @@
 __app_name__ = "Pixels"
 __developer__ = "Holograph Studios"
 __tagline__ = "Your desktop. Your companion. Your Pixels."
-__version__ = "1.0.0"
+__version__ = "1.0.1"

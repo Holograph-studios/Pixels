@@ -4,14 +4,30 @@
 import sys
 from pathlib import Path
 
+from PyInstaller.utils.hooks import collect_all, collect_data_files
+
 block_cipher = None
 ROOT = Path(SPECPATH)
 
+# Collect full NumPy 2.x package (fixes missing numpy._core submodules in PyInstaller)
+np_datas, np_binaries, np_hiddenimports = collect_all("numpy")
+
 datas = [
     (str(ROOT / "assets"), "assets"),
+    *np_datas,
+    *collect_data_files("certifi"),
+]
+
+binaries = [
+    *np_binaries,
 ]
 
 hiddenimports = [
+    *np_hiddenimports,
+    "numpy._core",
+    "numpy._core._exceptions",
+    "numpy._core.multiarray",
+    "numpy._core.umath",
     "PySide6.QtNetwork",
     "psutil",
     "pyautogui",
@@ -45,7 +61,7 @@ elif sys.platform == "darwin":
 a = Analysis(
     ["main.py"],
     pathex=[str(ROOT)],
-    binaries=[],
+    binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],

@@ -34,5 +34,5 @@ SpeechRecognition>=3.10.0
 #   portaudio19-dev        (sounddevice mic input)
 
 # Packaging & Tests
-pyinstaller>=6.0.0
+pyinstaller>=6.10.0
 pytest>=8.0.0

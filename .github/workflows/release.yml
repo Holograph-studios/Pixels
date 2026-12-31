@@ -72,6 +72,12 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: Compress-Archive -Path dist/Pixels.exe -DestinationPath ${{ matrix.artifact }}.zip -Force
+      - name: Upload standalone Windows exe
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pixels-exe
+          path: dist/Pixels.exe
       - name: Package macOS build
         if: runner.os == 'macOS'
         run: |
@@ -100,4 +106,5 @@ jobs:
           files: |
             artifacts/*/*.zip
             artifacts/*/*.tar.gz
+            artifacts/*/*.exe
           generate_release_notes: true
