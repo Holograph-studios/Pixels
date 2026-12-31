@@ -1,0 +1,38 @@
+# Core GUI & Graphics
+PySide6>=6.6.0
+Pillow>=10.0.0
+numpy>=1.24.0
+
+# Computer Automation & Windows APIs
+psutil>=5.9.0
+PyAutoGUI>=0.9.54
+PyGetWindow>=0.0.9
+Send2Trash>=1.8.2
+mss>=9.0.0
+pywin32>=306; sys_platform == 'win32'
+pycaw>=20230407; sys_platform == 'win32'
+comtypes>=1.2.0; sys_platform == 'win32'
+
+# Networking & AI Providers (Ollama local + optional cloud)
+httpx>=0.25.0
+
+# Voice Input / Speech-to-Text / Text-to-Speech
+sounddevice>=0.4.6
+edge-tts>=6.1.10
+pygame>=2.5.0
+SpeechRecognition>=3.10.0
+
+# Optional Enhanced Engines (uncomment or install as needed)
+# faster-whisper>=1.0.0    # Local high-accuracy Whisper STT
+# pyttsx3>=2.90            # Alternative offline TTS wrapper
+# keyring>=24.0.0          # OS Keyring backend (Windows DPAPI / macOS Keychain / secret-tool built-in)
+
+# Linux optional system utilities (install via apt/dnf/pacman):
+#   wmctrl or xdotool      (window listing/focus/minimize/maximize)
+#   espeak-ng              (offline TTS fallback)
+#   libsecret-tools        (secret-tool keyring CLI)
+#   portaudio19-dev        (sounddevice mic input)
+
+# Packaging & Tests
+pyinstaller>=6.0.0
+pytest>=8.0.0

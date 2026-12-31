@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pixels-assistant"
+version = "1.0.0"
+description = "Pixels — A Customizable Pixel-Art AI Desktop Assistant by Holograph Studios"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "Holograph Studios" }]
+dependencies = [
+    "PySide6>=6.6.0",
+    "Pillow>=10.0.0",
+    "numpy>=1.24.0",
+    "psutil>=5.9.0",
+    "PyAutoGUI>=0.9.54",
+    "PyGetWindow>=0.0.9",
+    "Send2Trash>=1.8.2",
+    "httpx>=0.25.0",
+    "mss>=9.0.0",
+    "pywin32>=306; sys_platform == 'win32'",
+    "pycaw>=20230407; sys_platform == 'win32'",
+    "comtypes>=1.2.0; sys_platform == 'win32'",
+    "sounddevice>=0.4.6",
+    "edge-tts>=6.1.10",
+    "pygame>=2.5.0",
+    "SpeechRecognition>=3.10.0",
+]
+
+[project.optional-dependencies]
+whisper = ["faster-whisper>=1.0.0"]
+tts-offline = ["pyttsx3>=2.90"]
+keyring = ["keyring>=24.0.0"]
+packaging = ["pyinstaller>=6.0.0"]
+dev = ["pytest>=8.0.0"]

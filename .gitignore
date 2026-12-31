@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# Build outputs
+build/
+dist/
+
+# Local user data & secrets (NEVER commit)
+.pixels_data/
+secrets.dpapi
+config.json
+*.jsonl
+*.env
+.env
+
+# OS files
+.DS_Store
+Thumbs.db

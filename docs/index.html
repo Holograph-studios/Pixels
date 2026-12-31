@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pixels — Desktop AI Companion</title>
+  <meta name="description" content="Pixels is a cross-platform pixel-art AI desktop assistant with voice control and permission-gated computer automation.">
+  <link rel="icon" type="image/png" href="assets/icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <img src="assets/icon.png" alt="Pixels icon">
+        <div>
+          <h1>Pixels</h1>
+          <p>Holograph Studios</p>
+        </div>
+      </div>
+      <nav>
+        <a href="#download">Download</a>
+        <a href="#setup">Setup</a>
+        <a href="#security">Security</a>
+        <a href="https://github.com/Aqua-code750/Pixels">GitHub</a>
+      </nav>
+    </header>
+
+    <section>
+      <p class="lead">
+        A customizable pixel-art AI desktop companion for Windows, macOS, and Linux.
+        It runs locally with Ollama or connects to Google Gemini / OpenAI-compatible APIs,
+        responds to a custom wake word, and executes allowlisted desktop actions with confirmation prompts.
+      </p>
+      <div class="actions">
+        <a class="btn primary" href="https://github.com/Aqua-code750/Pixels/releases">Download Releases</a>
+        <a class="btn" href="https://github.com/Aqua-code750/Pixels">Source Code</a>
+      </div>
+    </section>
+
+    <section>
+      <h2>Characters</h2>
+      <p class="note">
+        Five built-in sprite sheets with six states each (idle, walking, talking, thinking, listening, sleeping).
+        You can recolor them, change animation speed, save presets, or import custom PNG sprite sheets.
+      </p>
+      <div class="sprites">
+        <div class="sprite"><img src="assets/tiny_robot.png" alt="Tiny Robot"><span>Tiny Robot</span></div>
+        <div class="sprite"><img src="assets/digital_spirit.png" alt="Digital Spirit"><span>Digital Spirit</span></div>
+        <div class="sprite"><img src="assets/pixel_cat.png" alt="Pixel Cat"><span>Pixel Cat</span></div>
+        <div class="sprite"><img src="assets/mini_astronaut.png" alt="Mini Astronaut"><span>Mini Astronaut</span></div>
+        <div class="sprite"><img src="assets/glowing_orb.png" alt="Glowing Pixel Orb"><span>Glowing Orb</span></div>
+      </div>
+    </section>
+
+    <section id="download">
+      <h2>Download &amp; Platform Support</h2>
+      <p>
+        Prebuilt binaries for Windows, macOS, and Linux are built automatically by GitHub Actions on every release tag.
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>OS</th>
+            <th>Archive</th>
+            <th>Native integrations</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Windows 10/11</td>
+            <td><code>Pixels-windows-x64.zip</code></td>
+            <td>Win32 windows, Start Menu search, pycaw volume, DPAPI secrets, SAPI5 TTS, HKCU Run startup</td>
+          </tr>
+          <tr>
+            <td>macOS</td>
+            <td><code>Pixels-macos-arm64.zip</code></td>
+            <td><code>open</code> apps/files, AppleScript windows &amp; volume, Keychain CLI secrets, <code>say</code> TTS, LaunchAgent login item</td>
+          </tr>
+          <tr>
+            <td>Linux</td>
+            <td><code>Pixels-linux-x64.tar.gz</code></td>
+            <td><code>.desktop</code> apps, <code>wmctrl</code>/<code>xdotool</code> windows, PipeWire/PulseAudio/ALSA volume, <code>secret-tool</code>, <code>espeak-ng</code>, XDG autostart</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="note">
+        Releases page: <a href="https://github.com/Aqua-code750/Pixels/releases">github.com/Aqua-code750/Pixels/releases</a>.
+        Until a release tag is published, downloadable builds are available under the repository's Actions tab.
+      </p>
+    </section>
+
+    <section id="setup">
+      <h2>Run from Source</h2>
+      <p>Requires Python 3.10 or newer.</p>
+<pre>git clone https://github.com/Aqua-code750/Pixels.git
+cd Pixels
+pip install -r requirements.txt
+python main.py</pre>
+      <p class="note">Optional Linux system packages for window control, offline speech, mic input, and keyring storage:</p>
+<pre>sudo apt install portaudio19-dev libxcb-cursor0 wmctrl espeak-ng libsecret-tools</pre>
+      <p class="note">
+        AI setup: run <code>ollama serve</code> for local models, or open <strong>Settings &rarr; AI Model</strong> to add a Google Gemini or OpenAI-compatible API key.
+        For low-quota Gemini usage, pick <code>gemini-3.5-flash-lite</code> or <code>gemini-3.1-flash-lite</code>.
+      </p>
+    </section>
+
+    <section>
+      <h2>What It Does</h2>
+      <ul>
+        <li>Borderless, draggable desktop sprite with speech bubbles, idle walking, auto-sleep, and tray menu.</li>
+        <li>Editable name and wake word (renaming offers to update <code>Hey &lt;Name&gt;</code> automatically).</li>
+        <li>Speech input via Faster-Whisper (local) or SpeechRecognition; automatic skipping of silent virtual microphones.</li>
+        <li>Interruptible speech output via Edge TTS with offline OS fallbacks (SAPI5, macOS <code>say</code>, <code>espeak-ng</code>).</li>
+        <li>Structured tool calling for apps, windows, files, mouse/keyboard input, screenshots, volume, OS settings, and CPU/RAM/disk/battery status.</li>
+      </ul>
+    </section>
+
+    <section id="security">
+      <h2>Security Model</h2>
+      <ul>
+        <li>No arbitrary shell execution from model output. Tools go through a strict 23-action allowlist and parameter validator.</li>
+        <li>Deleting files (Recycle Bin / Trash by default), closing apps, and locking the screen always require explicit confirmation.</li>
+        <li>Protected OS directories (<code>C:\Windows</code>, <code>/System</code>, <code>/etc</code>, <code>/usr</code>, etc.) cannot be modified or deleted.</li>
+        <li>API keys are stored in the OS keychain/vault (DPAPI, macOS Keychain, or libsecret) and never written to <code>config.json</code>.</li>
+        <li>Untrusted text read from files is wrapped in <code>&lt;untrusted_content&gt;</code> tags so embedded instructions are ignored.</li>
+        <li>Emergency Stop button and <code>Ctrl+Shift+Esc</code> shortcut halt automation and speech immediately.</li>
+      </ul>
+    </section>
+
+    <footer>
+      <span>Pixels &mdash; Holograph Studios</span>
+      <span>MIT License &middot; <a href="https://github.com/Aqua-code750/Pixels">Source on GitHub</a></span>
+    </footer>
+  </div>
+</body>
+</html>
