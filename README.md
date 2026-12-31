@@ -28,9 +28,16 @@ A customizable pixel-art AI desktop companion for **Windows, macOS, and Linux** 
 ```bash
 git clone https://github.com/Holograph-studios/Pixels.git
 cd Pixels
+python -m venv .venv
+# Windows: .venv\Scripts\Activate.ps1
+# macOS / Linux: source .venv/bin/activate
 pip install -r requirements.txt
 python main.py
 ```
+
+Or use the portable launch scripts (auto-detect `.venv` or system Python):
+- **Windows:** `scripts\launch.bat`
+- **macOS / Linux:** `./scripts/launch.sh`
 
 Optional local Whisper STT:
 ```bash
