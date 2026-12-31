@@ -55,8 +55,15 @@ def test_emergency_stop_blocks_all_actions(tmp_path: Path) -> None:
     assert res2["ok"] is True
 
 
-def test_protected_windows_paths() -> None:
-    assert is_protected_system_path(Path(r"C:\Windows\System32\cmd.exe")) is True
+def test_protected_system_paths() -> None:
+    import sys
+
+    if sys.platform == "win32":
+        assert is_protected_system_path(Path(r"C:\Windows\System32\cmd.exe")) is True
+    elif sys.platform == "darwin":
+        assert is_protected_system_path(Path("/System/Library/CoreServices")) is True
+    else:
+        assert is_protected_system_path(Path("/etc/passwd")) is True
     assert is_protected_system_path(Path.home() / "Downloads" / "test.txt") is False
 
 
