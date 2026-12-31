@@ -2,8 +2,8 @@
 
 A customizable pixel-art AI desktop companion for **Windows, macOS, and Linux** by **Holograph Studios**.
 
-- **Website:** https://aqua-code750.github.io/Pixels/
-- **Downloads:** https://github.com/Aqua-code750/Pixels/releases
+- **Website:** https://holograph-studios.github.io/Pixels/
+- **Downloads:** https://github.com/Holograph-studios/Pixels/releases
 - **License:** MIT
 
 ## Features
@@ -26,7 +26,7 @@ A customizable pixel-art AI desktop companion for **Windows, macOS, and Linux** 
 ## Run from Source
 
 ```bash
-git clone https://github.com/Aqua-code750/Pixels.git
+git clone https://github.com/Holograph-studios/Pixels.git
 cd Pixels
 pip install -r requirements.txt
 python main.py
