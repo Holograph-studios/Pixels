@@ -26,6 +26,17 @@ def test_wake_word_variants_and_commands() -> None:
     assert det.match("Hey Nova, set volume to 40")[0] is True
     assert det.match("Hey Pixels")[0] is False
 
+    # Phonetic mishearings from Whisper
+    det.set_wake_word("Hey Pixel")
+    assert det.match("Hey picksel")[0] is True
+    assert det.match("Hey pixle")[0] is True
+    assert det.match("Hey, Pixels!")[0] is True
+    assert det.match("Hay pixel open Chrome") == (True, "open Chrome")
+    # Still rejects unrelated room chatter
+    assert det.match("Thank you.")[0] is False
+    assert det.match("Good night.")[0] is False
+    assert det.match("See you later.")[0] is False
+
 
 def test_json_tool_call_extractor() -> None:
     raw = 'Opening VS Code!\n```json\n{"tool": "open_app", "arguments": {"app_name": "Visual Studio Code"}}\n```'

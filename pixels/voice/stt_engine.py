@@ -68,12 +68,12 @@ class STTEngine:
             return "speech_recognition"
         return "unavailable"
 
-    def transcribe(self, audio: np.ndarray, language: str = "en") -> Tuple[bool, str, str]:
+    def transcribe(self, audio: np.ndarray, language: str = "en", prompt_hint: str = "") -> Tuple[bool, str, str]:
         """Return (ok, transcript_text, error_message)."""
         norm_audio = _normalize_audio_gain(audio)
         backend = self.active_backend()
         if backend == "faster_whisper":
-            ok, text, err = self._transcribe_whisper(norm_audio, language)
+            ok, text, err = self._transcribe_whisper(norm_audio, language, prompt_hint=prompt_hint)
             if ok:
                 return ok, text, err
             # Graceful fallback to SpeechRecognition when engine is 'auto'
@@ -115,22 +115,25 @@ class STTEngine:
                 )
             return self._whisper_model
 
-    def _transcribe_whisper(self, audio: np.ndarray, language: str) -> Tuple[bool, str, str]:
+    def _transcribe_whisper(self, audio: np.ndarray, language: str, prompt_hint: str = "") -> Tuple[bool, str, str]:
         try:
             model = self._get_whisper_model()
             lang = language.split("-")[0].strip() if language else None
             # Keep vad_filter=False because Silero VAD often drops short wake words ("Hey Pixels")
             # beam_size=1 + without_timestamps=True + condition_on_previous_text=False is ~2x faster on CPU
-            segments, _info = model.transcribe(
-                audio,
-                language=lang or None,
-                beam_size=1,
-                best_of=1,
-                vad_filter=False,
-                without_timestamps=True,
-                condition_on_previous_text=False,
-                no_speech_threshold=0.7,
-            )
+            kwargs = {
+                "language": lang or None,
+                "beam_size": 1,
+                "best_of": 1,
+                "vad_filter": False,
+                "without_timestamps": True,
+                "condition_on_previous_text": False,
+                "no_speech_threshold": 0.7,
+            }
+            if prompt_hint.strip():
+                # Bias Whisper's decoder toward the assistant's name, wake word & command vocabulary
+                kwargs["initial_prompt"] = prompt_hint.strip()[:220]
+            segments, _info = model.transcribe(audio, **kwargs)
             text = " ".join(seg.text.strip() for seg in segments).strip()
             return True, text, ""
         except Exception as exc:

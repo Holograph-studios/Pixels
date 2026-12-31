@@ -227,7 +227,8 @@ class SettingsWindow(QDialog):
         self._wake_sens_spin = QDoubleSpinBox()
         self._wake_sens_spin.setRange(0.50, 0.95)
         self._wake_sens_spin.setSingleStep(0.02)
-        form_in.addRow("Wake Sensitivity:", self._wake_sens_spin)
+        self._wake_sens_spin.setToolTip("Lower = easier to trigger (e.g. 0.68–0.72). Higher = stricter exact match (0.95 misses slight mishearings).")
+        form_in.addRow("Wake Match Strictness:", self._wake_sens_spin)
 
         self._silence_spin = QDoubleSpinBox()
         self._silence_spin.setRange(0.005, 0.10)

@@ -371,21 +371,62 @@ class AIProviderClient:
         if use_tools:
             payload["tools"] = gemini_tools_payload()
 
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        url_tpl = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
         headers = {"x-goog-api-key": api_key, "Content-Type": "application/json"}
-        try:
-            resp = httpx.post(url, headers=headers, json=payload, timeout=timeout_s)
-            resp.raise_for_status()
-            data = resp.json()
-        except httpx.HTTPStatusError as exc:
-            detail = exc.response.text[:350] if exc.response is not None else str(exc)
-            return LLMResponse(provider="gemini", model=model, error=f"Gemini error ({exc.response.status_code}): {detail}")
-        except Exception as exc:
-            return LLMResponse(provider="gemini", model=model, error=f"Gemini request failed: {exc}")
+
+        # If the selected model hits a demand spike (HTTP 503) or rate limit (HTTP 429),
+        # automatically try lightweight low-quota Gemini fallbacks in order.
+        fallback_order = [
+            model,
+            "gemini-3.1-flash-lite",
+            "gemini-flash-lite-latest",
+            "gemini-3.5-flash-lite",
+            "gemini-3.5-flash",
+        ]
+        tried: List[str] = []
+        candidates_to_try: List[str] = []
+        for cand in fallback_order:
+            if cand not in candidates_to_try and is_chat_gemini_model(cand):
+                candidates_to_try.append(cand)
+
+        data: Optional[Dict[str, Any]] = None
+        used_model = model
+        last_err = ""
+        for cand in candidates_to_try:
+            tried.append(cand)
+            try:
+                resp = httpx.post(url_tpl.format(model=cand), headers=headers, json=payload, timeout=timeout_s)
+                if resp.status_code in (429, 503):
+                    last_err = f"{cand} busy (HTTP {resp.status_code})"
+                    continue
+                if resp.status_code == 404 and cand != model:
+                    continue
+                resp.raise_for_status()
+                data = resp.json()
+                used_model = cand
+                break
+            except httpx.HTTPStatusError as exc:
+                detail = exc.response.text[:300] if exc.response is not None else str(exc)
+                return LLMResponse(provider="gemini", model=cand, error=f"Gemini error ({exc.response.status_code}): {detail}")
+            except httpx.TimeoutException:
+                last_err = f"{cand} timed out"
+                continue
+            except Exception as exc:
+                return LLMResponse(provider="gemini", model=cand, error=f"Gemini request failed: {exc}")
+
+        if data is None:
+            return LLMResponse(
+                provider="gemini",
+                model=model,
+                error=(
+                    f"Gemini models are temporarily busy ({last_err}). "
+                    f"Tried: {', '.join(tried)}. Try again in a few seconds or switch to Ollama in Settings."
+                ),
+            )
 
         cands = data.get("candidates") or []
         if not cands:
-            return LLMResponse(provider="gemini", model=model, error="Empty response from Gemini.")
+            return LLMResponse(provider="gemini", model=used_model, error="Empty response from Gemini.")
         parts = (cands[0].get("content") or {}).get("parts") or []
         text_chunks: List[str] = []
         tool_calls: List[ToolCallRequest] = []
@@ -400,4 +441,4 @@ class AIProviderClient:
                     arguments=dict(fc.get("args") or {}),
                     thought_signature=str(pt.get("thoughtSignature") or ""),
                 ))
-        return LLMResponse(content="\n".join(text_chunks).strip(), tool_calls=tool_calls, provider="gemini", model=model)
+        return LLMResponse(content="\n".join(text_chunks).strip(), tool_calls=tool_calls, provider="gemini", model=used_model)

@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 import threading
 from typing import Optional
 
 from PySide6.QtCore import QObject, Signal
 
 from pixels.core.config import ConfigManager
+from pixels.core.constants import LOGS_DIR
 from pixels.core.events import EventBus
 from pixels.voice.audio_capture import record_utterance_detailed, resolve_best_input_device
 from pixels.voice.stt_engine import STTEngine
@@ -128,6 +130,15 @@ class VoiceManager(QObject):
 
         threading.Thread(target=self._run_ptt_once, daemon=True, name="PixelsPTT").start()
 
+    def _build_prompt_hint(self) -> str:
+        wake = str(self.config.get("identity", "wake_word", "Hey Pixels"))
+        name = str(self.config.get("identity", "name", "Pixels"))
+        return (
+            f"{wake}. {name}. Hey {name}. "
+            "Open VS Code, Chrome, Notepad, Spotify, Discord, Calculator, "
+            "CPU, RAM, battery, volume, screenshot, lock computer."
+        )
+
     def _run_ptt_once(self) -> None:
         try:
             dev = self.config.get("voice", "input_device", None)
@@ -168,7 +179,7 @@ class VoiceManager(QObject):
             self.bus.state_changed.emit("thinking")
             self.status_changed.emit(f"Transcribing with {self.stt.active_backend()}…")
             lang = str(self.config.get("identity", "language", "en"))
-            ok, text, err = self.stt.transcribe(cap.samples, language=lang)
+            ok, text, err = self.stt.transcribe(cap.samples, language=lang, prompt_hint=self._build_prompt_hint())
             if not ok:
                 self.error_occurred.emit(err)
                 self.bus.state_changed.emit("idle")
@@ -183,7 +194,18 @@ class VoiceManager(QObject):
             self._cancel_wake.clear()
             self.bus.mic_state_changed.emit(self.is_listening, self._muted)
 
+    def _log_voice(self, line: str) -> None:
+        try:
+            LOGS_DIR.mkdir(parents=True, exist_ok=True)
+            log_file = LOGS_DIR / "voice_debug.log"
+            ts = datetime.now().strftime("%H:%M:%S")
+            with log_file.open("a", encoding="utf-8") as fh:
+                fh.write(f"[{ts}] {line}\n")
+        except Exception:
+            pass
+
     def _wake_loop(self) -> None:
+        self._log_voice(f'Wake loop started (wake="{self.wake_detector.wake_word}", strictness={self.wake_detector.sensitivity})')
         while not self._shutdown.is_set():
             if (
                 self._muted
@@ -211,11 +233,12 @@ class VoiceManager(QObject):
                 self._cancel_wake.clear()
                 cap = record_utterance_detailed(
                     silence_threshold=threshold,
-                    silence_duration_s=0.9,
-                    max_record_s=6.0,
-                    wait_for_speech_s=3.0,
+                    silence_duration_s=0.65,
+                    max_record_s=3.8,
+                    wait_for_speech_s=2.5,
                     device=dev_idx,
                     stop_event=self._cancel_wake,
+                    adaptive=True,
                 )
             finally:
                 self._mic_lock.release()
@@ -230,9 +253,12 @@ class VoiceManager(QObject):
 
             if cap.samples is None or self._muted or self._ptt_active or self._shutdown.is_set():
                 continue
+            # Ignore very faint ambient blips that trigger Whisper hallucinations ("Thank you", "Mm-hmm")
+            if cap.peak_rms < max(threshold * 2.0, 0.035) or len(cap.samples) < 6400:
+                continue
 
             lang = str(self.config.get("identity", "language", "en"))
-            ok, text, err = self.stt.transcribe(cap.samples, language=lang)
+            ok, text, err = self.stt.transcribe(cap.samples, language=lang, prompt_hint=self._build_prompt_hint())
             if not ok:
                 self.status_changed.emit(err)
                 continue
@@ -240,7 +266,10 @@ class VoiceManager(QObject):
                 continue
 
             matched, remainder = self.wake_detector.match(text)
+            self._log_voice(f'heard={text!r} peak={cap.peak_rms:.4f} dur={len(cap.samples)/16000:.1f}s matched={matched} rem={remainder!r}')
             if not matched:
+                wake = self.wake_detector.wake_word
+                self.status_changed.emit(f'Heard "{text[:48]}" — waiting for "{wake}"')
                 continue
 
             self.tts.stop()
@@ -251,14 +280,23 @@ class VoiceManager(QObject):
                 greeting = f"Hey {user_name}! What can I do for you?" if user_name else "Hey there! What can I do for you?"
                 self.bus.bubble_requested.emit(greeting, 4500)
                 self.speak(greeting)
+                # Wait for Pixels to finish speaking the greeting before listening (avoid self-trigger)
+                self._shutdown.wait(0.25)
+                waited_tts = 0.0
+                while self.tts.is_speaking and waited_tts < 5.0 and not self._shutdown.is_set() and not self._muted:
+                    self._shutdown.wait(0.1)
+                    waited_tts += 0.1
+                if self._shutdown.is_set() or self._muted:
+                    continue
                 # Follow-up listen window
                 self.bus.state_changed.emit("listening")
+                self.status_changed.emit("Listening for your command…")
                 if not self._mic_lock.acquire(timeout=1.5):
                     continue
                 try:
                     cmd_cap = record_utterance_detailed(
                         silence_threshold=threshold,
-                        silence_duration_s=float(self.config.get("voice", "silence_duration_s", 1.2)),
+                        silence_duration_s=float(self.config.get("voice", "silence_duration_s", 0.85)),
                         max_record_s=float(self.config.get("voice", "max_record_s", 12.0)),
                         wait_for_speech_s=6.0,
                         device=dev_idx,
@@ -267,7 +305,7 @@ class VoiceManager(QObject):
                 finally:
                     self._mic_lock.release()
                 if cmd_cap.samples is not None and not self._shutdown.is_set() and not self._muted:
-                    ok2, cmd_text, _err2 = self.stt.transcribe(cmd_cap.samples, language=lang)
+                    ok2, cmd_text, _err2 = self.stt.transcribe(cmd_cap.samples, language=lang, prompt_hint=self._build_prompt_hint())
                     if ok2 and cmd_text:
                         self.command_captured.emit("wake", cmd_text)
                     else:

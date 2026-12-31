@@ -12,6 +12,21 @@ def _normalize_text(text: str) -> str:
     return re.sub(r"\s+", " ", cleaned).strip()
 
 
+def _phonetic_key(text: str) -> str:
+    """Lightweight phonetic normalizer so 'pixel', 'pixle', 'picksel', 'pixels' align cleanly."""
+    s = _normalize_text(text)
+    s = s.replace("ph", "f").replace("ck", "k").replace("qu", "kw").replace("x", "ks")
+    s = s.replace("c", "k").replace("z", "s").replace("y", "i")
+    # Collapse repeated letters and strip trailing plural 's' on longer words
+    s = re.sub(r"(.)\1+", r"\1", s)
+    tokens = []
+    for tok in s.split():
+        if len(tok) > 4 and tok.endswith("s"):
+            tok = tok[:-1]
+        tokens.append(tok)
+    return " ".join(tokens)
+
+
 class WakeWordDetector:
     """Detects configurable wake phrases like 'Hey Pixels', 'Hey Nova', etc."""
 
@@ -53,7 +68,9 @@ class WakeWordDetector:
         best_ratio = 0.0
         best_end_idx = -1
 
-        max_start = min(len(norm_tokens) - t_len + 1, 5)
+        max_start = min(len(norm_tokens) - t_len + 1, 8)
+        target_phon = _phonetic_key(norm_target)
+        target_name_phon = _phonetic_key(" ".join(target_tokens[1:])) if len(target_tokens) > 1 else target_phon
         for i in range(max_start):
             window = " ".join(norm_tokens[i : i + t_len])
             if window == norm_target:
@@ -61,13 +78,21 @@ class WakeWordDetector:
                 best_end_idx = i + t_len - 1
                 break
             ratio = SequenceMatcher(None, window, norm_target).ratio()
-            # Also boost slight phonetic variant (e.g., "hey pixel" vs "hey pixels")
-            if target_tokens[0] in ("hey", "hi", "ok", "okay") and norm_tokens[i] in ("hey", "hi", "ok", "okay"):
-                name_ratio = SequenceMatcher(
-                    None,
-                    " ".join(norm_tokens[i + 1 : i + t_len]),
-                    " ".join(target_tokens[1:]),
-                ).ratio()
+            # Phonetic match across whole phrase (catches "hey picksel", "hey pixle", "hey pixels")
+            win_phon = _phonetic_key(window)
+            phon_ratio = SequenceMatcher(None, win_phon, target_phon).ratio()
+            ratio = max(ratio, phon_ratio)
+            # Also boost slight greeting/accent variants ("hey"/"hi"/"ok"/"ay"/"right")
+            if target_tokens[0] in ("hey", "hi", "ok", "okay") and norm_tokens[i] in ("hey", "hi", "ok", "okay", "ay", "hay", "a"):
+                win_name_phon = _phonetic_key(" ".join(norm_tokens[i + 1 : i + t_len]))
+                name_ratio = max(
+                    SequenceMatcher(
+                        None,
+                        " ".join(norm_tokens[i + 1 : i + t_len]),
+                        " ".join(target_tokens[1:]),
+                    ).ratio(),
+                    SequenceMatcher(None, win_name_phon, target_name_phon).ratio(),
+                )
                 ratio = max(ratio, (0.35 + 0.65 * name_ratio))
             if ratio > best_ratio:
                 best_ratio = ratio

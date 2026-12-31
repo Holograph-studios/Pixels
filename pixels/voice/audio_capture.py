@@ -124,11 +124,17 @@ def resolve_best_input_device(preferred_device: Optional[int] = None) -> Tuple[O
 def _resample_to_16k(samples: np.ndarray, orig_sr: int) -> np.ndarray:
     if orig_sr == SAMPLE_RATE or len(samples) == 0:
         return samples.astype(np.float32, copy=False)
+    arr = samples.astype(np.float32, copy=False)
+    # Apply lightweight low-pass box filter before downsampling to avoid aliasing for Whisper
+    if orig_sr > SAMPLE_RATE:
+        win = max(2, int(round(orig_sr / float(SAMPLE_RATE))))
+        kernel = np.ones(win, dtype=np.float32) / float(win)
+        arr = np.convolve(arr, kernel, mode="same")
     ratio = SAMPLE_RATE / float(orig_sr)
-    out_len = max(1, int(round(len(samples) * ratio)))
-    x_old = np.linspace(0.0, 1.0, num=len(samples), endpoint=False)
+    out_len = max(1, int(round(len(arr) * ratio)))
+    x_old = np.linspace(0.0, 1.0, num=len(arr), endpoint=False)
     x_new = np.linspace(0.0, 1.0, num=out_len, endpoint=False)
-    return np.interp(x_new, x_old, samples).astype(np.float32)
+    return np.interp(x_new, x_old, arr).astype(np.float32)
 
 
 def test_microphone_level(duration_s: float = 1.5, device: Optional[int] = None) -> Dict[str, object]:
@@ -179,38 +185,47 @@ def pcm_to_wav_bytes(samples: np.ndarray, sample_rate: int = SAMPLE_RATE) -> byt
 
 
 def _open_stream(sd, dev_idx: Optional[int]) -> Tuple[object, int]:
-    """Open an input stream at 16kHz, falling back to device native sample rate."""
+    """Prefer the device's native sample rate (cleaner/louder on Intel Smart Sound MME), else 16kHz."""
+    native_sr = SAMPLE_RATE
     try:
-        stream = sd.InputStream(
-            samplerate=SAMPLE_RATE,
-            channels=CHANNELS,
-            dtype="float32",
-            blocksize=int(SAMPLE_RATE * 0.1),
-            device=dev_idx,
-        )
-        return stream, SAMPLE_RATE
-    except Exception:
         dev_info = sd.query_devices(dev_idx if dev_idx is not None else "input")
-        native_sr = int(dev_info.get("default_samplerate", 44100) or 44100)
-        stream = sd.InputStream(
-            samplerate=native_sr,
-            channels=CHANNELS,
-            dtype="float32",
-            blocksize=max(256, int(native_sr * 0.1)),
-            device=dev_idx,
-        )
-        return stream, native_sr
+        native_sr = int(dev_info.get("default_samplerate", SAMPLE_RATE) or SAMPLE_RATE)
+    except Exception:
+        native_sr = SAMPLE_RATE
+
+    for sr in (native_sr, SAMPLE_RATE):
+        try:
+            stream = sd.InputStream(
+                samplerate=sr,
+                channels=CHANNELS,
+                dtype="float32",
+                blocksize=max(256, int(sr * 0.1)),
+                device=dev_idx,
+            )
+            return stream, sr
+        except Exception:
+            continue
+    # Final fallback: raise from native_sr so caller surfaces the real error
+    stream = sd.InputStream(
+        samplerate=SAMPLE_RATE,
+        channels=CHANNELS,
+        dtype="float32",
+        blocksize=int(SAMPLE_RATE * 0.1),
+        device=dev_idx,
+    )
+    return stream, SAMPLE_RATE
 
 
 def record_utterance_detailed(
     silence_threshold: float = 0.008,
-    silence_duration_s: float = 1.2,
+    silence_duration_s: float = 0.85,
     max_record_s: float = 10.0,
     wait_for_speech_s: float = 5.0,
     device: Optional[int] = None,
     stop_event: Optional[threading.Event] = None,
+    adaptive: bool = False,
 ) -> CaptureResult:
-    """Capture one spoken utterance via RMS VAD, returning rich diagnostic metadata."""
+    """Capture one spoken utterance via RMS VAD (with optional adaptive noise floor)."""
     try:
         import sounddevice as sd
     except Exception as exc:
@@ -225,6 +240,9 @@ def record_utterance_detailed(
     waited_chunks = 0
     peak_rms = 0.0
     used_sr = SAMPLE_RATE
+    # Track ambient room noise so constant fans/TV don't stall wake-word capture
+    noise_floor: Optional[float] = None
+    warm_chunks = 0
 
     max_wait_chunks = max(1, int(wait_for_speech_s / chunk_duration))
     max_speech_chunks = max(5, int(max_record_s / chunk_duration))
@@ -243,11 +261,26 @@ def record_utterance_detailed(
                 if rms > peak_rms:
                     peak_rms = rms
 
+                if adaptive and not speech_started:
+                    if noise_floor is None:
+                        noise_floor = rms
+                    elif rms < noise_floor * 2.0:
+                        noise_floor = noise_floor * 0.8 + rms * 0.2
+                    start_thr = max(silence_threshold, (noise_floor or 0.0) * 1.9 + 0.003)
+                    stop_thr = max(silence_threshold * 0.8, (noise_floor or 0.0) * 1.35 + 0.002)
+                else:
+                    start_thr = silence_threshold
+                    stop_thr = max(silence_threshold * 0.75, ((noise_floor or 0.0) * 1.35 + 0.002) if adaptive else 0.0)
+
                 if not speech_started:
                     pre_roll.append(mono)
                     if len(pre_roll) > 5:
                         pre_roll.pop(0)
-                    if rms >= silence_threshold:
+                    warm_chunks += 1
+                    # Give adaptive noise floor 3 chunks (0.3s) to settle before triggering
+                    if adaptive and warm_chunks < 3:
+                        continue
+                    if rms >= start_thr:
                         speech_started = True
                         recorded.extend(pre_roll)
                         silent_chunks = 0
@@ -263,7 +296,7 @@ def record_utterance_detailed(
                             )
                 else:
                     recorded.append(mono)
-                    if rms < silence_threshold:
+                    if rms < stop_thr:
                         silent_chunks += 1
                         if silent_chunks >= max_silence_chunks:
                             break
