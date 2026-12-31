@@ -6,13 +6,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-import pyautogui
-
 from pixels.core.constants import SCREENSHOTS_DIR
-
-# Always keep PyAutoGUI failsafe enabled (slam mouse to top-left corner to abort)
-pyautogui.FAILSAFE = True
-pyautogui.PAUSE = 0.08
 
 _BLOCKED_HOTKEYS = {
     ("ctrl", "alt", "delete"),
@@ -21,7 +15,17 @@ _BLOCKED_HOTKEYS = {
 }
 
 
+def _load_pyautogui():
+    """Lazy-import PyAutoGUI so headless/Wayland Linux sessions never crash on startup."""
+    import pyautogui
+
+    pyautogui.FAILSAFE = True
+    pyautogui.PAUSE = 0.08
+    return pyautogui
+
+
 def mouse_move(x: int, y: int, duration: float = 0.25) -> Dict[str, Any]:
+    pyautogui = _load_pyautogui()
     sw, sh = pyautogui.size()
     tx = max(0, min(sw - 1, int(x)))
     ty = max(0, min(sh - 1, int(y)))
@@ -36,6 +40,7 @@ def mouse_click(
     button: str = "left",
     clicks: int = 1,
 ) -> Dict[str, Any]:
+    pyautogui = _load_pyautogui()
     btn = button.lower().strip()
     if btn not in ("left", "right", "middle"):
         return {"ok": False, "error": f"Invalid mouse button '{button}'."}
@@ -52,6 +57,7 @@ def mouse_click(
 
 
 def mouse_scroll(clicks: int, x: Optional[int] = None, y: Optional[int] = None) -> Dict[str, Any]:
+    pyautogui = _load_pyautogui()
     amount = max(-20, min(20, int(clicks)))
     if x is not None and y is not None:
         pyautogui.scroll(amount * 100, x=int(x), y=int(y))
@@ -62,6 +68,7 @@ def mouse_scroll(clicks: int, x: Optional[int] = None, y: Optional[int] = None) 
 
 
 def keyboard_type(text: str, interval: float = 0.015) -> Dict[str, Any]:
+    pyautogui = _load_pyautogui()
     if not text:
         return {"ok": False, "error": "Text to type is empty."}
     safe_text = text[:1500]
@@ -70,10 +77,10 @@ def keyboard_type(text: str, interval: float = 0.015) -> Dict[str, Any]:
 
 
 def keyboard_hotkey(keys: List[str]) -> Dict[str, Any]:
+    pyautogui = _load_pyautogui()
     if not keys or len(keys) > 4:
         return {"ok": False, "error": "Provide 1 to 4 keys for a shortcut."}
     norm = [k.strip().lower() for k in keys if k.strip()]
-    # Normalize common modifier aliases
     remap = {"control": "ctrl", "windows": "win", "super": "win", "return": "enter", "escape": "esc"}
     norm = [remap.get(k, k) for k in norm]
     if tuple(norm) in _BLOCKED_HOTKEYS:
@@ -107,6 +114,7 @@ def capture_screenshot(filename: str = "") -> Dict[str, Any]:
             img = Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX")
             img.save(dest, "PNG")
     except Exception:
+        pyautogui = _load_pyautogui()
         shot = pyautogui.screenshot()
         shot.save(dest, "PNG")
 

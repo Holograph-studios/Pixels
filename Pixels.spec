@@ -51,7 +51,14 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=["tkinter", "matplotlib", "pandas", "torch", "scipy"],
+    excludes=[
+        "tkinter", "matplotlib", "pandas", "torch", "scipy",
+        "transformers", "faster_whisper", "ctranslate2", "onnxruntime",
+        "huggingface_hub", "tokenizers", "safetensors", "pydub",
+        "openai", "anthropic", "google", "playwright", "cv2", "PyQt6",
+        "streamlit", "gradio", "altair", "pydeck", "pyarrow", "sympy",
+        "trimesh", "networkx", "pytest",
+    ],
     cipher=block_cipher,
     noarchive=False,
 )
